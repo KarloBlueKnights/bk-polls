@@ -1,11 +1,13 @@
 import { Client } from "pg";
 import type { AudienceKey } from "@/lib/groups";
 
-// Read-only access to the member database. The database role may read only the columns used here.
+// Read-only access to the member database through the views in the schema "compass" (see scripts/connect-compass.sh).
 async function read<T extends object>(sql: string, values: unknown[] = []): Promise<T[]> {
-  const url = process.env.COMPASS_DATABASE_URL;
-  if (!url) throw new Error("COMPASS_DATABASE_URL is not set");
-  const client = new Client({ connectionString: url, connectionTimeoutMillis: 5000, options: "-c default_transaction_read_only=on -c statement_timeout=15000" });
+  const client = new Client({
+    connectionString: process.env.DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+    options: "-c search_path=compass -c default_transaction_read_only=on -c statement_timeout=15000",
+  });
   await client.connect();
   try {
     return (await client.query<T>(sql, values)).rows;
