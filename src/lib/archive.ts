@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { getApprover } from "@/lib/compass";
 import { getDb } from "@/lib/db";
-import { mailReady, mayReceive, sendRecord } from "@/lib/mail";
+import { mailReady, mayReceive, recordName, sendRecord } from "@/lib/mail";
 import { reportVotes } from "@/lib/overview";
 import { getPoll, UPLOAD_DIR } from "@/lib/polls";
 import { buildRecord } from "@/lib/record-pdf";
@@ -76,7 +76,7 @@ export async function recordResponse(poll: { id: number; protocolSha256: string 
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="poll-${poll.id}-record.pdf"`,
+      "Content-Disposition": `inline; filename="${recordName(poll.id)}"`,
       "Cache-Control": "private, no-store",
     },
   });

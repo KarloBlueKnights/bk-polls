@@ -1,7 +1,7 @@
 "use server";
 
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -10,27 +10,15 @@ import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { launch, prepare } from "@/lib/launch";
 import { deliver, isSending, isTest, mailReady, mayReceive, sendApprovalMail, voteUrl } from "@/lib/mail";
-import { getApprover, getCountries } from "@/lib/compass";
+import { getApprover } from "@/lib/compass";
 import { sha256 as hashText } from "@/lib/crypto";
-import { AUDIENCES, OFFICES, type AudienceKey } from "@/lib/groups";
-import { endOfDay, getPoll, isOver, missingParts, UPLOAD_DIR } from "@/lib/polls";
+import { clean, readDraft, storePdf, type Draft } from "@/lib/draft";
+import { getPoll, isOver, missingParts, UPLOAD_DIR } from "@/lib/polls";
 
-export type Draft = {
-  title: string;
-  intro: string;
-  audience: AudienceKey;
-  offices: string[];
-  countries: string[];
-  anonymous: boolean;
-  endDay: string;
-  questions: { text: string; multiple: boolean; answers: string }[];
-};
 export type Result = { ok: boolean; text: string };
 
-const MAX_PDF = 20 * 1024 * 1024;
 const LOCKED: Result = { ok: false, text: "This poll is no longer a draft and cannot be changed." };
 const fail = (text: string): Result => ({ ok: false, text });
-const clean = (value: unknown, max: number) => String(value ?? "").replace(/\r\n/g, "\n").trim().slice(0, max);
 
 export async function createPoll(form: FormData) {
   const user = await requireAdmin();
@@ -54,60 +42,16 @@ export async function createPoll(form: FormData) {
 
 export async function savePoll(id: number, draft: Draft): Promise<Result> {
   const user = await requireAdmin();
-  const title = clean(draft.title, 200);
-  if (!title) return fail("Please enter a title.");
-  if (!Object.hasOwn(AUDIENCES, draft.audience)) return fail("Unknown target group.");
-  const endsAt = draft.endDay ? endOfDay(String(draft.endDay)) : null;
-  if (draft.endDay && !endsAt) return fail("The end date is not valid.");
-  if (!Array.isArray(draft.questions) || draft.questions.length > 30) return fail("A poll can have up to 30 questions.");
-
-  const questions = draft.questions.map((question) => ({
-    text: clean(question.text, 1000),
-    multiple: question.multiple === true,
-    answers: clean(question.answers, 10_000).split("\n").map((line) => line.trim().slice(0, 300)).filter(Boolean),
-  }));
-  for (const [index, { answers }] of questions.entries()) {
-    if (answers.length > 20) return fail(`Question ${index + 1} has more than 20 answers.`);
-    if (new Set(answers.map((a) => a.toLowerCase())).size !== answers.length)
-      return fail(`Question ${index + 1} contains the same answer twice.`);
-  }
-  const texts = (value: unknown) => (Array.isArray(value) ? [...new Set(value.map(String))] : []);
-  const offices = draft.audience === "OFFICES" ? texts(draft.offices).filter((office) => Object.hasOwn(OFFICES, office)) : [];
-  const countries = draft.audience === "BOARD" ? [] : texts(draft.countries);
-  if (countries.length > 0) {
-    const known = new Set((await getCountries().catch(() => [])).map((country) => country.id));
-    if (!countries.every((id) => known.has(id))) return fail("The countries could not be checked in the member database. Please try again.");
-  }
-
+  const values = await readDraft(draft);
+  if (typeof values === "string") return fail(values);
   const saved = await getDb().$transaction(async (tx) => {
     // Only drafts match, so a poll that has been started can never be overwritten.
-    const { count } = await tx.poll.updateMany({
-      where: { id, status: "DRAFT" },
-      data: {
-        title,
-        intro: clean(draft.intro, 20_000),
-        audience: draft.audience,
-        offices,
-        countries,
-        anonymous: draft.audience === "ALL_MEMBERS" || draft.anonymous !== false,
-        endsAt,
-      },
-    });
+    const { count } = await tx.poll.updateMany({ where: { id, status: "DRAFT" }, data: values.poll });
     if (count === 0) return false;
     await tx.option.deleteMany({ where: { question: { pollId: id } } });
     await tx.question.deleteMany({ where: { pollId: id } });
-    for (const [sortOrder, question] of questions.entries()) {
-      await tx.question.create({
-        data: {
-          pollId: id,
-          sortOrder,
-          text: question.text,
-          multiple: question.multiple,
-          options: { create: question.answers.map((text, index) => ({ text, sortOrder: index })) },
-        },
-      });
-    }
-    await tx.auditLog.create({ data: { actor: user.email, action: "POLL_SAVED", pollId: id, detail: title } });
+    for (const question of values.questions) await tx.question.create({ data: { pollId: id, ...question } });
+    await tx.auditLog.create({ data: { actor: user.email, action: "POLL_SAVED", pollId: id, detail: values.poll.title } });
     return true;
   });
   if (!saved) return LOCKED;
@@ -117,23 +61,14 @@ export async function savePoll(id: number, draft: Draft): Promise<Result> {
 
 export async function addDocument(id: number, form: FormData): Promise<Result> {
   const user = await requireAdmin();
-  const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) return fail("Please choose a PDF file.");
-  if (file.size > MAX_PDF) return fail("The file is larger than 20 MB.");
-  const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return fail("Only PDF files are allowed.");
   const db = getDb();
   if (!(await db.poll.findFirst({ where: { id, status: "DRAFT" }, select: { id: true } }))) return LOCKED;
-
-  const title = clean(file.name.replace(/\.pdf$/i, ""), 200) || "Document";
-  const storedName = `${randomUUID()}.pdf`;
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  await mkdir(UPLOAD_DIR, { recursive: true, mode: 0o700 });
-  await writeFile(join(UPLOAD_DIR, storedName), bytes, { mode: 0o600 });
-  await db.document.create({ data: { pollId: id, title, storedName, size: bytes.length, sha256 } });
-  await db.auditLog.create({ data: { actor: user.email, action: "DOCUMENT_ADDED", pollId: id, detail: `${title} ${sha256}` } });
+  const file = await storePdf(form.get("file"));
+  if (typeof file === "string") return fail(file);
+  await db.document.create({ data: { pollId: id, ...file } });
+  await db.auditLog.create({ data: { actor: user.email, action: "DOCUMENT_ADDED", pollId: id, detail: `${file.title} ${file.sha256}` } });
   revalidatePath(`/admin/polls/${id}`);
-  return { ok: true, text: `Attached: ${title}` };
+  return { ok: true, text: `Attached: ${file.title}` };
 }
 
 export async function renameDocument(documentId: number, name: string): Promise<Result> {

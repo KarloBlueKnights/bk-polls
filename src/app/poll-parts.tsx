@@ -4,9 +4,9 @@ import { isOver, longDate, type FullPoll, type Results } from "@/lib/polls";
 export function PollSign({ poll }: { poll: FullPoll }) {
   const end = poll.endsAt && longDate(poll.endsAt);
   return (
-    <div className={poll.status === "CANCELLED" ? "sign red" : "sign"}>
+    <div className="title">
       <h1>{poll.title}</h1>
-      {poll.status === "CANCELLED" ? <p>This poll was cancelled.</p> : end && <p>{isOver(poll) ? `Ended on ${end}` : `Open until ${end}`}</p>}
+      {poll.status === "CANCELLED" ? <p className="stopped">This poll was cancelled.</p> : end && <p>{isOver(poll) ? `Ended on ${end}` : `Open until ${end}`}</p>}
     </div>
   );
 }

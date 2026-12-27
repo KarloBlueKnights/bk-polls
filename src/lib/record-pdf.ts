@@ -2,11 +2,13 @@ import { join } from "node:path";
 import PDFDocument from "pdfkit";
 import { getDb } from "@/lib/db";
 import { describeGroup } from "@/lib/groups";
+import { isTest } from "@/lib/mail";
 import { longDate, type FullPoll } from "@/lib/polls";
 import { privacyText } from "@/lib/texts";
 
 const FONTS = join(process.cwd(), "node_modules/@expo-google-fonts/overpass");
-const BLUE = "#0b55a5";
+const NAVY = "#1a3a6b";
+const GOLD = "#d4a017";
 const RED = "#b3151c";
 const TEXT = "#22282e";
 const GREY = "#59636d";
@@ -16,10 +18,11 @@ const BOTTOM = 841.89 - 70;
 
 const EVENTS: Record<string, string> = {
   POLL_CREATED: "Draft created by the administrator",
+  POLL_REQUESTED: "Requested by a member of the European Board",
   APPROVAL_REQUESTED: "Approval requested from the Chairman",
   APPROVAL_DECLINED: "Sent back by the Chairman",
   APPROVAL_WITHDRAWN: "Request for approval withdrawn",
-  POLL_STARTED: "Poll started, invitations sent",
+  POLL_STARTED: "Poll started",
   REMINDER_SENT: "Reminder sent to those who had not voted",
   POLL_CANCELLED: "Poll cancelled by the administrator",
   POLL_ENDED_TEST: "Ended early on the test system",
@@ -58,7 +61,7 @@ export async function buildRecord(poll: FullPoll): Promise<Buffer> {
   };
   const heading = (text: string) => {
     room(60);
-    doc.moveDown(1).font("bold").fontSize(14).fillColor(TEXT).text(text, LEFT, doc.y, { width: WIDTH });
+    doc.moveDown(1).font("bold").fontSize(14).fillColor(NAVY).text(text, LEFT, doc.y, { width: WIDTH });
     doc.moveDown(0.35);
   };
   const body = (text: string, color = TEXT) =>
@@ -73,17 +76,24 @@ export async function buildRecord(poll: FullPoll): Promise<Buffer> {
     doc.y = y + height;
   };
 
-  // The sign
-  const inner = WIDTH - 48;
-  const titleHeight = doc.font("bold").fontSize(21).heightOfString(poll.title, { width: inner });
+  // Title, with a band in front that says so when this is only a test
+  if (isTest()) {
+    const top = doc.y;
+    doc.rect(LEFT, top, WIDTH, 26).fill(RED);
+    doc.font("bold").fontSize(12).fillColor("#ffffff").text("TEST: this is not a real poll", LEFT + 12, top + 8, { width: WIDTH - 24, lineBreak: false });
+    doc.x = LEFT;
+    doc.y = top + 38;
+  }
+  const inner = WIDTH - 40;
+  const titleHeight = doc.font("bold").fontSize(18).heightOfString(poll.title, { width: inner });
   const top = doc.y;
-  const height = titleHeight + 66;
-  doc.roundedRect(LEFT, top, WIDTH, height, 11).fill(cancelled ? RED : BLUE);
-  doc.roundedRect(LEFT + 4.5, top + 4.5, WIDTH - 9, height - 9, 8).lineWidth(2).stroke("#ffffff");
-  doc.font("normal").fontSize(11).fillColor("#ffffff").text(`Record of poll no. ${poll.id}, Blue Knights European Conference`, LEFT + 24, top + 20, { width: inner });
-  doc.font("bold").fontSize(21).text(poll.title, LEFT + 24, top + 39, { width: inner });
+  const height = titleHeight + 42;
+  doc.rect(LEFT, top, WIDTH, height).fill(NAVY);
+  doc.rect(LEFT, top, 5, height).fill(GOLD);
+  doc.font("normal").fontSize(10).fillColor("#f0c040").text(`Record of poll no. ${poll.id}, Blue Knights European Conference`, LEFT + 22, top + 14, { width: inner });
+  doc.font("bold").fontSize(18).fillColor("#ffffff").text(poll.title, LEFT + 22, top + 30, { width: inner });
   doc.x = LEFT;
-  doc.y = top + height + 18;
+  doc.y = top + height + 16;
 
   fact("Status", cancelled ? "Cancelled, no result" : "Closed, final result");
   fact("Target group", describeGroup(poll));
@@ -115,7 +125,7 @@ export async function buildRecord(poll: FullPoll): Promise<Buffer> {
         const share = voted ? option.votes / voted : 0;
         doc.font("bold").text(`${option.votes} (${Math.round(share * 100)} %)`, LEFT + WIDTH - 85, y, { width: 85, align: "right" });
         doc.rect(LEFT, y + labelHeight + 3, WIDTH, 8).fill("#e8ecef");
-        if (share > 0) doc.rect(LEFT, y + labelHeight + 3, WIDTH * Math.min(1, share), 8).fill(BLUE);
+        if (share > 0) doc.rect(LEFT, y + labelHeight + 3, WIDTH * Math.min(1, share), 8).fill(NAVY);
         doc.y = y + labelHeight + 19;
       } else doc.y = y + labelHeight + 6;
       doc.x = LEFT;

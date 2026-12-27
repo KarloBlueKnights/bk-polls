@@ -20,6 +20,7 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
           <p className="text">{poll.approvalNote}</p>
         </section>
       )}
+      {poll.requestedBy && <p className="note">Requested by: <strong>{poll.requestedBy}</strong></p>}
       <Editor
         id={poll.id}
         allCountries={await getCountries().catch(() => null)}

@@ -14,7 +14,7 @@ export default async function ApprovePage({ params }: { params: Promise<{ token:
   if (!poll)
     return (
       <section className="card narrow">
-        <div className="sign"><h1>Nothing to approve</h1></div>
+        <h1>Nothing to approve</h1>
         <p>This link is no longer valid. The poll was already approved, sent back or withdrawn.</p>
       </section>
     );
@@ -23,6 +23,7 @@ export default async function ApprovePage({ params }: { params: Promise<{ token:
     <section className="note">
       <strong>This poll is waiting for your approval</strong>
       <dl className="facts">
+        {poll.requestedBy && <><dt>Requested by</dt><dd>{poll.requestedBy}</dd></>}
         <dt>Target group</dt>
         <dd>{describeGroup(poll)}</dd>
         {recipients && <><dt>Recipients today</dt><dd>{recipients.people.length}</dd></>}

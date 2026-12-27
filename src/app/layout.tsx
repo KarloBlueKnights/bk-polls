@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import "@fontsource-variable/overpass";
-import { Tick } from "./signs";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Conference Polls" };
@@ -10,17 +8,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        {process.env.TEST_SYSTEM === "true" && <div className="test"><span>Test system</span></div>}
-        <header className="top">
-          <div>
-            <Tick framed />
+        {process.env.TEST_SYSTEM === "true" && <div className="test">Test system</div>}
+        <div className="frame">
+          <header className="banner">
+            <span><img src="/badge.png" alt="" width={31} height={35} /></span>
             <div>
               <strong>Conference Polls</strong>
-              <span>Blue Knights European Conference</span>
+              <small>Blue Knights European Conference</small>
             </div>
-          </div>
-        </header>
-        <main>{children}</main>
+          </header>
+          <main>{children}</main>
+        </div>
       </body>
     </html>
   );

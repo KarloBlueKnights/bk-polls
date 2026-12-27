@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { deletePoll, savePoll, type Draft, type Result } from "@/app/admin/actions";
-import { AUDIENCES, OFFICES } from "@/lib/groups";
+import { deletePoll, savePoll, type Result } from "@/app/admin/actions";
+import { TargetGroup } from "@/app/target-group";
+import type { Draft } from "@/lib/draft";
 
 type Props = { id: number; initial: Draft; allCountries: { id: string; name: string }[] | null; children: ReactNode };
 
@@ -30,7 +31,6 @@ export function Editor({ id, initial, allCountries, children }: Props) {
   function changeQuestion(index: number, part: Partial<Draft["questions"][number]>) {
     change({ questions: draft.questions.map((q, i) => (i === index ? { ...q, ...part } : q)) });
   }
-  const toggle = (list: string[], item: string) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
   function moveUp(index: number) {
     const questions = [...draft.questions];
     [questions[index - 1], questions[index]] = [questions[index], questions[index - 1]];
@@ -61,46 +61,7 @@ export function Editor({ id, initial, allCountries, children }: Props) {
             <span className="hint">Explain what the poll is about and why. An empty line starts a new paragraph.</span>
             <textarea rows={12} maxLength={20000} value={draft.intro} onChange={(e) => change({ intro: e.target.value })} />
           </label>
-          <label>
-            Target group
-            <select value={draft.audience} onChange={(e) => change({ audience: e.target.value as Draft["audience"] })}>
-              {Object.entries(AUDIENCES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-            </select>
-          </label>
-          {draft.audience === "OFFICES" && (
-            <fieldset className="group">
-              <legend>Which offices?</legend>
-              <div className="grid">
-                {Object.entries(OFFICES).map(([key, name]) => (
-                  <label key={key} className="check">
-                    <input type="checkbox" checked={draft.offices.includes(key)} onChange={() => change({ offices: toggle(draft.offices, key) })} />
-                    {name}
-                  </label>
-                ))}
-              </div>
-              {draft.offices.length === 1 && draft.offices[0] === "PRESIDENT" && (
-                <p className="hint">One vote per chapter. If the president cannot be reached, the vice president or the secretary is asked.</p>
-              )}
-            </fieldset>
-          )}
-          {draft.audience !== "BOARD" && (
-            <fieldset className="group">
-              <legend>Which countries?</legend>
-              <p className="hint">Tick nothing to ask all countries. The country of the chapter counts.</p>
-              {allCountries ? (
-                <div className="grid">
-                  {allCountries.map(({ id: key, name }) => (
-                    <label key={key} className="check">
-                      <input type="checkbox" checked={draft.countries.includes(key)} onChange={() => change({ countries: toggle(draft.countries, key) })} />
-                      {name}
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <p className="error">The member database cannot be reached at the moment.</p>
-              )}
-            </fieldset>
-          )}
+          <TargetGroup value={draft} change={(part) => change(part as Partial<Draft>)} allCountries={allCountries} />
           <label>
             Last day to vote
             <span className="hint">The poll ends at 23:59 Berlin time on this day.</span>

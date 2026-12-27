@@ -34,6 +34,7 @@ export default async function PreviewPage({ params }: { params: Promise<{ id: st
       <section className="note">
         <strong>{draft ? "Preview of your draft" : waiting ? "Waiting for the Chairman" : results.over ? "Closed" : STATUS[poll.status]}</strong>
         <dl className="facts">
+          {poll.requestedBy && <><dt>Requested by</dt><dd>{poll.requestedBy}</dd></>}
           <dt>Target group</dt>
           <dd>{describeGroup(poll)}</dd>
           {recipients && (

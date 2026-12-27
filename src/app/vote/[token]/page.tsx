@@ -12,7 +12,7 @@ export default async function VotePage({ params }: { params: Promise<{ token: st
   if (!participant || !poll)
     return (
       <section className="card narrow">
-        <div className="sign red"><h1>This link is not valid</h1></div>
+        <h1>This link is not valid</h1>
         <p>Please open the complete link from your invitation email.</p>
       </section>
     );

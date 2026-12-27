@@ -1,7 +1,8 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { sha256, sign } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
-import { longDate } from "@/lib/polls";
+import { describeGroup } from "@/lib/groups";
+import { longDate, type FullPoll } from "@/lib/polls";
 import { privacyText } from "@/lib/texts";
 
 const store = globalThis as unknown as { pollsMailer?: Transporter; pollsSending?: Set<number> };
@@ -67,27 +68,28 @@ export function buildMail(poll: { id: number; title: string; anonymous: boolean;
 
 // Built with tables and spacing on the cells only: the classic Outlook ignores it on other elements.
 function mailHtml(title: string, line: string, before: string[], button: string, url: string, after: string[]): string {
-  const font = "font-family:Overpass,'Segoe UI',Arial,sans-serif;";
+  const font = "font-family:'Segoe UI',Roboto,Arial,sans-serif;";
   const table = (attributes: string, style = "") =>
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ${attributes} style="border-collapse:separate;${style}">`;
   const gap = (height: number) => `<tr><td height="${height}" style="height:${height}px;font-size:1px;line-height:1px">&nbsp;</td></tr>`;
   const text = (parts: string[]) =>
-    parts.map((part) => `<tr><td style="${font}font-size:17px;line-height:26px;color:#22282e;padding:0 0 14px">${part}</td></tr>`).join("\n");
-  return `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:0;background:#e8ecef">
-${table('width="100%" bgcolor="#e8ecef"')}<tr><td align="center" style="padding:20px 10px">
-${table('width="620" bgcolor="#ffffff"', "width:100%;max-width:620px;")}<tr><td style="padding:22px">
+    parts.map((part) => `<tr><td style="${font}font-size:16px;line-height:25px;color:#2b3138;padding:0 0 12px">${part}</td></tr>`).join("\n");
+  return `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:0;background:#f4f5f6">
+${table('width="100%" bgcolor="#f4f5f6"')}<tr><td align="center" style="padding:20px 10px">
+${table('width="600"', "width:100%;max-width:600px;")}
+<tr><td bgcolor="#1a3a6b" style="background:#1a3a6b;border-left:5px solid #d4a017;padding:14px 24px;${font}font-size:14px;line-height:20px;color:#ffffff">
+<span style="font-size:18px;line-height:24px;font-weight:bold;color:#f0c040">Conference Polls</span><br>Blue Knights European Conference</td></tr>
+<tr><td bgcolor="#ffffff" style="background:#ffffff;padding:26px 28px">
 ${table('width="100%"')}
-<tr><td bgcolor="#0b55a5" style="background:#0b55a5;border-radius:14px;padding:6px">
-${table('width="100%" bgcolor="#0b55a5"')}<tr><td style="border:3px solid #ffffff;border-radius:10px;padding:18px 20px;${font}color:#ffffff">
-<span style="font-size:26px;line-height:32px;font-weight:bold">${escape(title)}</span><br>
-<span style="font-size:17px;line-height:26px">${line}</span></td></tr></table>
-</td></tr>
-${gap(22)}
+<tr><td style="border-bottom:1px solid #dfe4ea;padding:0 0 14px;${font}">
+<span style="font-size:22px;line-height:29px;font-weight:bold;color:#1a3a6b">${escape(title)}</span><br>
+<span style="font-size:15px;line-height:24px;color:#5c6670">${line}</span></td></tr>
+${gap(18)}
 ${text(before)}
-${button && `<tr><td style="padding:6px 0 22px">${table("")}<tr><td align="center" bgcolor="#0b55a5" style="background:#0b55a5;border-radius:8px;mso-padding-alt:15px 30px">
-<a href="${escape(url)}" style="display:inline-block;padding:15px 30px;mso-padding-alt:0;${font}font-size:19px;line-height:24px;font-weight:bold;color:#ffffff;text-decoration:none">${button}</a></td></tr></table></td></tr>`}
+${button && `<tr><td style="padding:6px 0 20px">${table("")}<tr><td align="center" bgcolor="#1a3a6b" style="background:#1a3a6b;border-radius:6px;mso-padding-alt:12px 26px">
+<a href="${escape(url)}" style="display:inline-block;padding:12px 26px;mso-padding-alt:0;${font}font-size:16px;line-height:22px;font-weight:bold;color:#ffffff;text-decoration:none">${button}</a></td></tr></table></td></tr>`}
 ${text(after)}
-${button && `${gap(8)}<tr><td style="border-top:1px solid #d3d9de;padding:14px 0 0;${font}font-size:14px;line-height:20px;color:#59636d">If the button does not work, copy this address into your browser:<br><a href="${escape(url)}" style="color:#0b55a5;word-break:break-all">${escape(url)}</a></td></tr>`}
+${button && `${gap(6)}<tr><td style="border-top:1px solid #dfe4ea;padding:12px 0 0;${font}font-size:13px;line-height:19px;color:#5c6670">If the button does not work, copy this address into your browser:<br><a href="${escape(url)}" style="color:#1a3a6b;word-break:break-all">${escape(url)}</a></td></tr>`}
 </table></td></tr></table></td></tr></table></body></html>`;
 }
 
@@ -147,17 +149,60 @@ export async function sendApprovalMail(to: string, title: string, url: string): 
   });
 }
 
+export const recordName = (id: number) => `poll-${id}${isTest() ? "-TEST" : ""}-record.pdf`;
+
 export async function sendRecord(to: string, title: string, id: number, pdf: Buffer, sha256: string): Promise<void> {
   const before = ["Hello,", "this poll is finished. The record is attached as a PDF. Please keep this email, it is the proof that the record was not changed later."];
   const after = [`SHA-256 checksum of the attached file:<br><span style="font-size:13px;word-break:break-all">${sha256}</span>`, "Blue Knights European Board"];
   await mailer().sendMail({
     from: process.env.MAIL_FROM,
     to,
-    subject: `Record: ${title}`,
+    subject: `${isTest() ? "TEST, record" : "Record"}: ${title}`,
     headers: { "Auto-Submitted": "auto-generated" },
     text: [...before, title, `SHA-256 checksum of the attached file:\n${sha256}`, "Blue Knights European Board"].join("\n\n"),
     html: mailHtml(title, `Record of poll no. ${id}`, before, "", "", after),
-    attachments: [{ filename: `poll-${id}-record.pdf`, content: pdf, contentType: "application/pdf" }],
+    attachments: [{ filename: recordName(id), content: pdf, contentType: "application/pdf" }],
+  });
+}
+
+export async function sendTicketMail(to: string, url: string): Promise<void> {
+  const before = ["Hello,", "with this link you can request a new poll and see the results of finished polls."];
+  const after = ["The link is personal and valid for 24 hours. Please do not forward it. If you did not ask for it, just ignore this email.", "Blue Knights European Board"];
+  await mailer().sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    subject: "Your link to the polls of the European Board",
+    headers: { "Auto-Submitted": "auto-generated" },
+    text: [...before, url, ...after].join("\n\n"),
+    html: mailHtml("European Board", "Your personal link", before, "Open the page", url, after),
+  });
+}
+
+// The order for the webmaster, and the same text as a copy for the person who asked.
+export async function sendRequest(to: string, poll: FullPoll, sender: { email: string; office: string | null }, copy: boolean): Promise<void> {
+  const facts: [string, string][] = [
+    ["Requested by", sender.office ?? sender.email],
+    ["Target group", describeGroup(poll)],
+    ["Last day to vote", poll.endsAt ? longDate(poll.endsAt) : ""],
+    ["What it is about", poll.intro],
+    ...poll.questions.map((question, index): [string, string] => [
+      `Question ${index + 1}${question.multiple ? " (more than one answer)" : ""}`,
+      [question.text, ...question.options.map((option) => `- ${option.text}`)].join("\n"),
+    ]),
+    ["Documents", poll.documents.map((document) => document.title).join(", ") || "none"],
+  ];
+  const lead = copy
+    ? "thank you for your request. This is your copy. The webmaster sets up the poll and shows it to you before it goes out. To change something, just reply to this email."
+    : "a member of the Board has requested a poll. It is already saved as a draft. To ask something, just reply to this email.";
+  const url = copy ? "" : `${process.env.BASE_URL}/admin/polls/${poll.id}`;
+  await mailer().sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    replyTo: copy ? undefined : sender.email,
+    subject: `${copy ? "Your poll request" : "Poll request"}: ${poll.title}`,
+    text: ["Hello,", lead, poll.title, ...facts.map(([name, value]) => `${name}:\n${value}`), url].filter(Boolean).join("\n\n"),
+    html: mailHtml(poll.title, copy ? "Copy of your request" : "New poll request", ["Hello,", lead], copy ? "" : "Open the draft", url,
+      facts.map(([name, value]) => `<strong style="color:#1a3a6b">${escape(name)}</strong><br>${escape(value).replace(/\n/g, "<br>")}`)),
   });
 }
 
