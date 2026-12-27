@@ -1,0 +1,8 @@
+CREATE TYPE "Audience_new" AS ENUM ('BOARD', 'OFFICES', 'ALL_MEMBERS');
+ALTER TABLE "Poll" ADD COLUMN "offices" TEXT[], ADD COLUMN "approvalNote" TEXT;
+UPDATE "Poll" SET "offices" = ARRAY['PRESIDENT'] WHERE "audience" IN ('PRESIDENTS', 'OFFICERS');
+ALTER TABLE "Poll" ALTER COLUMN "audience" TYPE "Audience_new" USING (
+  CASE "audience"::text WHEN 'BOARD' THEN 'BOARD' WHEN 'PRESIDENTS' THEN 'OFFICES' WHEN 'OFFICERS' THEN 'OFFICES' ELSE 'ALL_MEMBERS' END
+)::"Audience_new";
+DROP TYPE "Audience";
+ALTER TYPE "Audience_new" RENAME TO "Audience";

@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Audience {
+  BOARD
+  OFFICES
+  ALL_MEMBERS
+}
+
+enum PollStatus {
+  DRAFT
+  PENDING_APPROVAL
+  RUNNING
+  CLOSED
+  CANCELLED
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  name         String
+  passwordHash String?
+  totpSecret   String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  polls        Poll[]
+}
+
+model Poll {
+  id             Int           @id @default(autoincrement())
+  title          String
+  intro          String
+  audience       Audience
+  offices        String[]
+  countries      String[]
+  approvalNote   String?
+  anonymous      Boolean       @default(true)
+  interimMin     Int           @default(20)
+  status         PollStatus    @default(DRAFT)
+  endsAt         DateTime?
+  startedAt      DateTime?
+  closedAt       DateTime?
+  cancelReason   String?
+  protocolSha256 String?
+  createdAt      DateTime      @default(now())
+  createdById    Int
+  createdBy      User          @relation(fields: [createdById], references: [id])
+  approvedAt     DateTime?
+  approvedByEmail   String?
+  approvalTokenHash String? @unique
+  questions      Question[]
+  documents      Document[]
+  participants   Participant[]
+}
+
+model Document {
+  id         Int    @id @default(autoincrement())
+  pollId     Int
+  poll       Poll   @relation(fields: [pollId], references: [id])
+  title      String
+  storedName String @unique
+  size       Int
+  sha256     String
+  sortOrder  Int    @default(0)
+}
+
+model Question {
+  id        Int      @id @default(autoincrement())
+  pollId    Int
+  poll      Poll     @relation(fields: [pollId], references: [id])
+  text      String
+  multiple  Boolean  @default(false)
+  sortOrder Int      @default(0)
+  options   Option[]
+}
+
+model Option {
+  id         Int        @id @default(autoincrement())
+  questionId Int
+  question   Question   @relation(fields: [questionId], references: [id])
+  text       String
+  sortOrder  Int        @default(0)
+  votes      Int        @default(0)
+  openVotes  OpenVote[]
+}
+
+model Participant {
+  id         Int        @id @default(autoincrement())
+  pollId     Int
+  poll       Poll       @relation(fields: [pollId], references: [id])
+  email      String
+  office     String?
+  chapter    String?
+  country    String?
+  tokenHash  String     @unique
+  invitedAt  DateTime?
+  remindedAt DateTime?
+  mailError  String?
+  hasVoted   Boolean    @default(false)
+  openVotes  OpenVote[]
+
+  @@unique([pollId, email])
+}
+
+model OpenVote {
+  participantId Int
+  participant   Participant @relation(fields: [participantId], references: [id])
+  optionId      Int
+  option        Option      @relation(fields: [optionId], references: [id])
+
+  @@id([participantId, optionId])
+}
+
+model AuditLog {
+  id     Int      @id @default(autoincrement())
+  at     DateTime @default(now())
+  actor  String
+  action String
+  pollId Int?
+  detail String?
+}
