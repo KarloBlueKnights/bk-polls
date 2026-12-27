@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { getApprover } from "@/lib/compass";
 import { getDb } from "@/lib/db";
 import { mailReady, mayReceive, sendRecord } from "@/lib/mail";
+import { reportVotes } from "@/lib/overview";
 import { getPoll, UPLOAD_DIR } from "@/lib/polls";
 import { buildRecord } from "@/lib/record-pdf";
 
@@ -12,7 +13,7 @@ const fileOf = (id: number) => join(DIR, `poll-${id}.pdf`);
 const hashOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const store = globalThis as unknown as { pollsArchive?: NodeJS.Timeout; pollsArchiveBusy?: boolean };
 
-// Once a minute: close polls that have ended and write the record of every finished poll.
+// Once a minute: close polls that have ended, write the record of every finished poll and report the number of votes.
 export function startArchive() {
   if (store.pollsArchive) return;
   const run = () => archive().catch((error) => console.error("Archive:", error instanceof Error ? error.message : error));
@@ -33,6 +34,7 @@ async function archive() {
     }
     const open = await db.poll.findMany({ where: { status: { in: ["CLOSED", "CANCELLED"] }, protocolSha256: null }, select: { id: true }, orderBy: { id: "asc" } });
     for (const { id } of open) await writeRecord(id);
+    await reportVotes();
   } finally {
     store.pollsArchiveBusy = false;
   }

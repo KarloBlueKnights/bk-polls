@@ -48,6 +48,7 @@ model Poll {
   closedAt       DateTime?
   cancelReason   String?
   protocolSha256 String?
+  reportedVotes  Int           @default(0)
   createdAt      DateTime      @default(now())
   createdById    Int
   createdBy      User          @relation(fields: [createdById], references: [id])

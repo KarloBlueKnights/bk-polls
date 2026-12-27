@@ -65,26 +65,30 @@ export function buildMail(poll: { id: number; title: string; anonymous: boolean;
   };
 }
 
-const SIGN = "background:#0b55a5;border-radius:14px;padding:6px";
-const BODY = "font:17px/1.55 Overpass,'Segoe UI',Arial,sans-serif;color:#22282e";
-
-// Built with tables, because many mail programs ignore modern layout.
+// Built with tables and spacing on the cells only: the classic Outlook ignores it on other elements.
 function mailHtml(title: string, line: string, before: string[], button: string, url: string, after: string[]): string {
-  const paragraphs = (parts: string[]) => parts.map((part) => `<p style="margin:0 0 14px">${part}</p>`).join("\n");
-  return `<!DOCTYPE html><html lang="en"><body style="margin:0;background:#e8ecef">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e8ecef"><tr><td align="center" style="padding:20px 10px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#ffffff"><tr><td style="padding:22px;${BODY}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#0b55a5" style="${SIGN}">
-<div style="border:3px solid #ffffff;border-radius:10px;padding:18px 20px;color:#ffffff">
-<div style="font-size:26px;line-height:1.2;font-weight:bold">${escape(title)}</div>
-<div style="font-size:17px;padding-top:8px">${line}</div></div></td></tr></table>
-<div style="height:22px"></div>
-${paragraphs(before)}
-${button && `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td bgcolor="#0b55a5" style="border-radius:8px">
-<a href="${escape(url)}" style="display:inline-block;padding:15px 30px;font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none">${button}</a></td></tr></table>`}
-${paragraphs(after)}
-${button && `<p style="margin:22px 0 0;padding-top:14px;border-top:1px solid #d3d9de;font-size:14px;color:#59636d;word-break:break-all">If the button does not work, copy this address into your browser:<br>${escape(url)}</p>`}
-</td></tr></table></td></tr></table></body></html>`;
+  const font = "font-family:Overpass,'Segoe UI',Arial,sans-serif;";
+  const table = (attributes: string, style = "") =>
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ${attributes} style="border-collapse:separate;${style}">`;
+  const gap = (height: number) => `<tr><td height="${height}" style="height:${height}px;font-size:1px;line-height:1px">&nbsp;</td></tr>`;
+  const text = (parts: string[]) =>
+    parts.map((part) => `<tr><td style="${font}font-size:17px;line-height:26px;color:#22282e;padding:0 0 14px">${part}</td></tr>`).join("\n");
+  return `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:0;background:#e8ecef">
+${table('width="100%" bgcolor="#e8ecef"')}<tr><td align="center" style="padding:20px 10px">
+${table('width="620" bgcolor="#ffffff"', "width:100%;max-width:620px;")}<tr><td style="padding:22px">
+${table('width="100%"')}
+<tr><td bgcolor="#0b55a5" style="background:#0b55a5;border-radius:14px;padding:6px">
+${table('width="100%" bgcolor="#0b55a5"')}<tr><td style="border:3px solid #ffffff;border-radius:10px;padding:18px 20px;${font}color:#ffffff">
+<span style="font-size:26px;line-height:32px;font-weight:bold">${escape(title)}</span><br>
+<span style="font-size:17px;line-height:26px">${line}</span></td></tr></table>
+</td></tr>
+${gap(22)}
+${text(before)}
+${button && `<tr><td style="padding:6px 0 22px">${table("")}<tr><td align="center" bgcolor="#0b55a5" style="background:#0b55a5;border-radius:8px;mso-padding-alt:15px 30px">
+<a href="${escape(url)}" style="display:inline-block;padding:15px 30px;mso-padding-alt:0;${font}font-size:19px;line-height:24px;font-weight:bold;color:#ffffff;text-decoration:none">${button}</a></td></tr></table></td></tr>`}
+${text(after)}
+${button && `${gap(8)}<tr><td style="border-top:1px solid #d3d9de;padding:14px 0 0;${font}font-size:14px;line-height:20px;color:#59636d">If the button does not work, copy this address into your browser:<br><a href="${escape(url)}" style="color:#0b55a5;word-break:break-all">${escape(url)}</a></td></tr>`}
+</table></td></tr></table></td></tr></table></body></html>`;
 }
 
 // Sends one mail after the other. Safe to call again: only open recipients are picked up.
@@ -154,5 +158,27 @@ export async function sendRecord(to: string, title: string, id: number, pdf: Buf
     text: [...before, title, `SHA-256 checksum of the attached file:\n${sha256}`, "Blue Knights European Board"].join("\n\n"),
     html: mailHtml(title, `Record of poll no. ${id}`, before, "", "", after),
     attachments: [{ filename: `poll-${id}-record.pdf`, content: pdf, contentType: "application/pdf" }],
+  });
+}
+
+export type OverviewLine = { title: string; eligible: number; voted: number; endsAt: Date };
+
+export async function sendOverview(to: string, lines: OverviewLine[], everybody: boolean): Promise<void> {
+  const url = `${process.env.BASE_URL}/admin`;
+  const facts = lines.map(({ title, eligible, voted, endsAt }) => {
+    const days = Math.ceil((endsAt.getTime() - Date.now()) / 86_400_000);
+    return { title, text: `${voted} of ${eligible} have voted, ${days === 1 ? "1 day" : `${days} days`} left (open until ${longDate(endsAt)})` };
+  });
+  const heading = everybody ? "Everybody has voted" : "Votes so far";
+  const closing = everybody
+    ? "You do not need to send any more reminders. The result appears when the poll ends."
+    : "This overview comes once a day, and only if somebody has voted since the last one.";
+  await mailer().sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    subject: everybody ? `Everybody has voted: ${lines[0].title}` : "Polls: votes so far",
+    headers: { "Auto-Submitted": "auto-generated" },
+    text: [heading, ...facts.map((fact) => `${fact.title}\n${fact.text}`), closing, url].join("\n\n"),
+    html: mailHtml(heading, everybody ? escape(lines[0].title) : "Daily overview", facts.map((fact) => `<strong>${escape(fact.title)}</strong><br>${fact.text}`), "Open the administration", url, [closing]),
   });
 }
