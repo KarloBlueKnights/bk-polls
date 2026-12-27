@@ -7,6 +7,7 @@ const headers = [
 
 export default {
   poweredByHeader: false,
+  serverExternalPackages: ["pdfkit"],
   experimental: { serverActions: { bodySizeLimit: "21mb" } },
   async headers() {
     return [{ source: "/:path*", headers }];

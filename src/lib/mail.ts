@@ -80,10 +80,10 @@ function mailHtml(title: string, line: string, before: string[], button: string,
 <div style="font-size:17px;padding-top:8px">${line}</div></div></td></tr></table>
 <div style="height:22px"></div>
 ${paragraphs(before)}
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td bgcolor="#0b55a5" style="border-radius:8px">
-<a href="${escape(url)}" style="display:inline-block;padding:15px 30px;font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none">${button}</a></td></tr></table>
+${button && `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td bgcolor="#0b55a5" style="border-radius:8px">
+<a href="${escape(url)}" style="display:inline-block;padding:15px 30px;font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none">${button}</a></td></tr></table>`}
 ${paragraphs(after)}
-<p style="margin:22px 0 0;padding-top:14px;border-top:1px solid #d3d9de;font-size:14px;color:#59636d;word-break:break-all">If the button does not work, copy this address into your browser:<br>${escape(url)}</p>
+${button && `<p style="margin:22px 0 0;padding-top:14px;border-top:1px solid #d3d9de;font-size:14px;color:#59636d;word-break:break-all">If the button does not work, copy this address into your browser:<br>${escape(url)}</p>`}
 </td></tr></table></td></tr></table></body></html>`;
 }
 
@@ -140,5 +140,19 @@ export async function sendApprovalMail(to: string, title: string, url: string): 
       "You do not need a login. This link is for you only, please do not forward it.",
       "Blue Knights European Board",
     ]),
+  });
+}
+
+export async function sendRecord(to: string, title: string, id: number, pdf: Buffer, sha256: string): Promise<void> {
+  const before = ["Hello,", "this poll is finished. The record is attached as a PDF. Please keep this email, it is the proof that the record was not changed later."];
+  const after = [`SHA-256 checksum of the attached file:<br><span style="font-size:13px;word-break:break-all">${sha256}</span>`, "Blue Knights European Board"];
+  await mailer().sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    subject: `Record: ${title}`,
+    headers: { "Auto-Submitted": "auto-generated" },
+    text: [...before, title, `SHA-256 checksum of the attached file:\n${sha256}`, "Blue Knights European Board"].join("\n\n"),
+    html: mailHtml(title, `Record of poll no. ${id}`, before, "", "", after),
+    attachments: [{ filename: `poll-${id}-record.pdf`, content: pdf, contentType: "application/pdf" }],
   });
 }

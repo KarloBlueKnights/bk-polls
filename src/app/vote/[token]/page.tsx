@@ -1,5 +1,5 @@
 import { PollSign, PollText, ResultList } from "@/app/poll-parts";
-import { Done } from "@/app/signs";
+import { Done, PaperLink } from "@/app/signs";
 import { getPoll, getResults, longDate } from "@/lib/polls";
 import { privacyText } from "@/lib/texts";
 import { findParticipant } from "@/lib/vote";
@@ -47,6 +47,9 @@ export default async function VotePage({ params }: { params: Promise<{ token: st
       )}
       <PollSign poll={poll} />
       {!canVote && results.visible && <ResultList results={results} />}
+      {poll.protocolSha256 && (
+        <ul className="papers"><li><PaperLink href={`/vote/${token}/record`} text="Record of this poll (PDF)" /></li></ul>
+      )}
       {text}
       {canVote && (
         <section className="card">

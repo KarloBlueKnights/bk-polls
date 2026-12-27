@@ -1,3 +1,4 @@
+import { PaperLink } from "@/app/signs";
 import { isOver, longDate, type FullPoll, type Results } from "@/lib/polls";
 
 export function PollSign({ poll }: { poll: FullPoll }) {
@@ -20,12 +21,7 @@ export function PollText({ poll, documentBase }: { poll: FullPoll; documentBase:
           <ul className="papers">
             {poll.documents.map((d) => (
               <li key={d.id}>
-                <a href={`${documentBase}/${d.id}`} target="_blank">
-                  <svg viewBox="0 0 26 32" aria-hidden="true" fill="none" stroke="#0b55a5" strokeWidth="2.2" strokeLinejoin="round">
-                    <path d="M2 2h14l8 8v20H2zM16 2v8h8M7 17h12M7 23h12" />
-                  </svg>
-                  {d.title} (PDF)
-                </a>
+                <PaperLink href={`${documentBase}/${d.id}`} text={`${d.title} (PDF)`} />
               </li>
             ))}
           </ul>

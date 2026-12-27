@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PollSign, PollText, QuestionPreview, ResultList } from "@/app/poll-parts";
+import { PaperLink } from "@/app/signs";
 import { endTestPoll } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth";
 import { getRecipients } from "@/lib/compass";
@@ -73,6 +74,19 @@ export default async function PreviewPage({ params }: { params: Promise<{ id: st
             errors: people.flatMap((p) => (p.mailError ? [{ email: p.email, text: p.mailError }] : [])).slice(0, 25),
           }}
         />
+      )}
+      {(results.over || poll.status === "CANCELLED") && (
+        <section className="card">
+          <h2>Archive</h2>
+          {poll.protocolSha256 ? (
+            <>
+              <ul className="papers"><li><PaperLink href={`/admin/polls/${poll.id}/record`} text="Record of this poll (PDF)" /></li></ul>
+              <p className="hint" style={{ overflowWrap: "anywhere" }}>SHA-256 checksum: {poll.protocolSha256}</p>
+            </>
+          ) : (
+            <p>The record is created automatically. It appears here about two minutes after the end.</p>
+          )}
+        </section>
       )}
       <section className="card">
         <PollText poll={poll} documentBase="/admin/documents" />
